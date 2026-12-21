@@ -1,0 +1,51 @@
+# Go build artifacts
+bin/
+dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+coverage.txt
+
+# C build artifacts
+*.o
+*.a
+*.obj
+*.lib
+*.exp
+*.pdb
+*.idb
+*.ilk
+
+# Dependency directories
+vendor/
+node_modules/
+
+# IDE and editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# OS
+*.log
+*.tmp
+*.temp
+
+# Local configuration
+.env
+*.local
+config.local.*
+
+# Test artifacts
+testdata/*.generated
+
+# Build tags output
+*.build

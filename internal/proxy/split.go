@@ -1,6 +1,6 @@
 package proxy
 
-// делит на две части client сообщение на две части для обхода DPI
+// делит на две части client сообщение для обхода DPI
 func splitClientHello(data []byte) [][]byte {
 	if len(data) < 2 {
 		return [][]byte{data}
