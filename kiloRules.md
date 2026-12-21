@@ -19,14 +19,14 @@ zapret-lite — утилита для обхода DPI-блокировок (SNI
 
 - go.mod, Makefile, .gitignore, CI (.github/workflows/ci.yml) — заполнены
 - cmd/zapret-lite/main.go, cmd/tpws-lite/main.go — работают
-- internal/cli/*.go — все команды (install/start/stop/status/update/proxy)
+- internal/cli/\*.go — все команды (install/start/stop/status/update/proxy)
 - internal/state/state.go — Load/Save JSON, есть тест
-- internal/platform/*.go — заглушки с build-тегами (windows/linux/darwin)
+- internal/platform/\*.go — заглушки с build-тегами (windows/linux/darwin)
 - internal/proxy/proxy.go — простой TCP-прокси (без split)
 - internal/proxy/sni.go — ЗАГЛУШКА: parseSNI возвращает ""
 - internal/proxy/split.go — ЗАГЛУШКА: splitClientHello возвращает [][]byte{b}
-- cmd/nfqws-lite/*.c — заглушки (tls.c, nfq.c возвращают -1/0)
-- cmd/winws-lite/*.c — заглушки
+- cmd/nfqws-lite/\*.c — заглушки (tls.c, nfq.c возвращают -1/0)
+- cmd/winws-lite/\*.c — заглушки
 - configs/, scripts/, docs/, testdata/ — заполнены
 
 `go build ./...` и `go test ./...` проходят.
@@ -65,5 +65,7 @@ zapret-lite — утилита для обхода DPI-блокировок (SNI
   только stdlib + syscall если очень нужно
 - Никаких cobra, viper, logrus, testify — только stdlib
 - Комментарии — на русском (я русскоязычный)
+- Работа на GitHub через ветки (branches) чтобы половину комитов не превратилось в мусор
+- Вся работа разделена комитами в комитах не может быть больше 250-400 новых строк
 
 ## Формат ответа
