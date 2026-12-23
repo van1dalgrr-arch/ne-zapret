@@ -3,6 +3,7 @@
 ## Статус проекта
 
 ### Сделано (Go)
+
 - `internal/proxy/sni.go` — parseSNI (разбор TLS ClientHello, поиск SNI 0x0000)
 - `internal/proxy/split.go` — splitClientHello (делит ClientHello на 2 части)
 - `internal/proxy/proxy.go` — Handle (read → parseSNI → split → write с задержкой)
@@ -15,11 +16,13 @@
 - `internal/state/state.go` — заглушка
 
 ### Сделано (C)
+
 - `cmd/nfqws-lite/nfq.c` — Linux NFQUEUE демон (SNI блокировка)
 - `cmd/nfqws-lite/tls.c` — C версия tls_find_sni
 - `cmd/winws-lite/windivert.c` — Windows WinDivert демон (SNI блокировка, split)
 
 ### Сделано (инфра)
+
 - `Makefile` (root), `go.mod`, `.gitignore`, CI
 - `cmd/nfqws-lite/Makefile` — сборка nfqws-lite
 - `cmd/winws-lite/Makefile` — сборка winws-lite
@@ -27,10 +30,12 @@
 - Ветка `main` на GitHub
 
 ### Тесты
+
 - `internal/proxy/sni_test.go` — тесты parseSNI (написаны Kilo, нужно проверить)
 - `internal/proxy/split_test.go` — тесты splitClientHello
 
 ### Что НЕ реализовано (TODO)
+
 1. `internal/cli/status.go` — пустой
 2. `internal/cli/proxy.go` — пустой
 3. `internal/config/config.go` — заглушка
@@ -43,10 +48,12 @@
 10. macOS системный перехват (pfctl + divert socket)
 
 ### Текущая проблема
+
 - `TestParseSNI` падает (expected example.com, got "")
 - parseSNI переписан, но тест всё равно не проходит — нужна отладка
 
 ### Правила работы (строго соблюдать!)
+
 1. Один шаг = один ответ. Ждёшь «ок» / «дальше» / «продолжай».
 2. НЕ создаёшь файлы без явной команды «создай файл X».
 3. НЕ редактируешь файлы без просьбы.
@@ -61,7 +68,8 @@
 12. Kilo обязан выполнять все ради достижения цели проекта.
 
 ### Технические ограничения
-- Go 1.22, только stdlib (net, os, encoding/json, flag, log/slog, io, net/http)
+
+- Go 1.22+, только stdlib (net, os, encoding/json, flag, log/slog, io, net/http)
 - C: gcc (Linux) / x86_64-w64-mingw32-gcc (Windows)
 - Windows: //go:build windows, только stdlib + syscall
 - Комментарии на русском

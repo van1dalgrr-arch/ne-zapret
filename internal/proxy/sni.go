@@ -3,67 +3,78 @@ package proxy
 // parseSNI parses TLS ClientHello and extracts the Server Name Indication (SNI).
 // SNI is found in the TLS extensions with type 0x0000.
 func parseSNI(data []byte) string {
-	if len(data) < 5 {
+	if len(data) < 44 {
 		return ""
 	}
 
-	// Verify handshake content type (0x16) and message type (0x01 = ClientHello)
-	if data[0] != 0x16 || data[4] != 0x01 {
+	// Verify content type (0x16 = handshake) and handshake type (0x01 = ClientHello)
+	if data[0] != 0x16 || data[5] != 0x01 {
 		return ""
 	}
 
-	// Skip handshake header (5 bytes: type + 3-byte length + message type)
-	// and find extensions section
-	offset := 5
+	// Skip fixed ClientHello fields: version(2) + random(32) + session_id length(1) + session_id
+	off := 43
 
-	// Find "length" of handshake messages (3 bytes at offset 1-3)
-	handshakeLen := int(data[1])<<16 | int(data[2])<<8 | int(data[3])
-	// Skip to end of handshake messages
-	offset += handshakeLen
+	// Skip session ID
+	if off+1 > len(data) {
+		return ""
+	}
+	off += 1 + int(data[off])
 
-	// Now we should be at the extensions length field
-	if offset+2 > len(data) {
+	// Skip cipher suites
+	if off+2 > len(data) {
+		return ""
+	}
+	cipherLen := int(data[off])<<8 | int(data[off+1])
+	off += 2 + cipherLen
+
+	// Skip compression methods
+	if off+1 > len(data) {
+		return ""
+	}
+	off += 1 + int(data[off])
+
+	// Read extensions length
+	if off+2 > len(data) {
+		return ""
+	}
+	extLen := int(data[off])<<8 | int(data[off+1])
+	off += 2
+
+	if off+extLen > len(data) {
 		return ""
 	}
 
-	extLen := int(data[offset])<<8 | int(data[offset+1])
-	offset += 2
+	end := off + extLen
 
-	if offset+extLen > len(data) {
-		return ""
-	}
+	// Parse extensions, look for SNI (type 0x0000)
+	for off+4 <= end {
+		extType := int(data[off])<<8 | int(data[off+1])
+		eLen := int(data[off+2])<<8 | int(data[off+3])
+		off += 4
 
-	// Parse extensions
-	end := offset + extLen
-	for offset < end {
-		if offset+4 > len(data) {
+		if off+eLen > end {
 			break
 		}
-		extType := int(data[offset])<<8 | int(data[offset+1])
-		extLen := int(data[offset+2])<<8 | int(data[offset+3])
-		offset += 4
 
-		if extType != 0x0000 {
-			// Skip this extension
-			if offset+extLen > end {
-				break
+		if extType == 0x0000 {
+			// SNI extension found
+			// Format: list_len(2) + name_type(1) + name_len(2) + name
+			if eLen < 5 {
+				return ""
 			}
-			offset += extLen
-			continue
+			if data[off+2] != 0x00 {
+				return "" // name type must be 0x00 (host_name)
+			}
+			nameLen := int(data[off+3])<<8 | int(data[off+4])
+			start := off + 5
+			if start+nameLen > len(data) {
+				return ""
+			}
+			return string(data[start : start+nameLen])
 		}
 
-		// SNI extension (type 0x0000) - parse server name
-		if offset+2 > len(data) {
-			break
-		}
-		nameLen := int(data[offset])<<8 | int(data[offset+1])
-		offset += 2
-
-		if offset+nameLen > len(data) {
-			break
-		}
-		name := string(data[offset : offset+nameLen])
-		return name
+		off += eLen
 	}
 
 	return ""

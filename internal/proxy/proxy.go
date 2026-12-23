@@ -2,33 +2,45 @@ package proxy
 
 import (
 	"io"
+	"log/slog"
 	"net"
 	"time"
 )
 
 func Handle(conn net.Conn) {
-	buf := make([]byte, 4096)
+	defer conn.Close()
 
-	n, err := io.ReadFull(conn, buf)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		conn.Close()
+	buf := make([]byte, 4096)
+	n, err := conn.Read(buf)
+	if err != nil && err != io.EOF {
+		slog.Error("read error", "err", err)
 		return
 	}
 	data := buf[:n]
-	// извлечение SNI из client hello
-	_ = parseSNI(data)
 
-	parts := splitClientHello(data)
-
-	if _, err := conn.Write(parts[0]); err != nil {
-		conn.Close()
+	sni := parseSNI(data)
+	if sni == "" {
+		slog.Error("no SNI found")
 		return
 	}
-	// задержка между частями ради обхода dpi
-	time.Sleep(100 * time.Millisecond)
+	slog.Info("SNI found", "domain", sni)
 
-	if len(parts) > 1 {
-		conn.Write(parts[1])
+	target, err := net.Dial("tcp", sni+":443")
+	if err != nil {
+		slog.Error("dial error", "err", err)
+		return
 	}
-	conn.Close()
+	defer target.Close()
+
+	parts := splitClientHello(data)
+	target.Write(parts[0])
+	time.Sleep(100 * time.Millisecond)
+	if len(parts) > 1 {
+		target.Write(parts[1])
+	}
+
+	slog.Info("forwarding data")
+
+	go io.Copy(target, conn)
+	io.Copy(conn, target)
 }

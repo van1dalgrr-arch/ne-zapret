@@ -43,10 +43,18 @@ char *tls_find_sni(const unsigned char *data, int data_len) {
         }
 
         // SNI расширение (тип 0x0000) - парсим имя сервера
-        if (offset + 2 > end) break;
+        // Формат: list_len(2) + name_type(1) + name_len(2) + name
+        if (offset + 5 > end) break;
 
-        int name_len = (data[offset] << 8) | data[offset + 1];
-        offset += 2;
+        int name_type = data[offset + 2];
+        if (name_type != 0x00) {
+            // не host_name, пропускаем
+            offset += ext_length;
+            continue;
+        }
+
+        int name_len = (data[offset + 3] << 8) | data[offset + 4];
+        offset += 5;
 
         if (offset + name_len > end) break;
 
