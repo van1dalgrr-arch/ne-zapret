@@ -1,0 +1,3 @@
+package sni
+
+// SNI утилиты.

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func handle(conn net.Conn) {
+func Handle(conn net.Conn) {
 	buf := make([]byte, 4096)
 
 	n, err := io.ReadFull(conn, buf)
