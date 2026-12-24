@@ -1,25 +1,44 @@
 @echo off
-REM ne-zapret-start.bat — запуск ne-zapret на Windows
-REM Запускает winws-lite.exe (WinDivert перехватывает трафик автоматически)
+:: ne-zapret-start.bat — один скрипт для полного запуска на Windows
+:: Собирает winws-lite.exe и запускает WinDivert демон
 
-setlocal
+setlocal enabledelayedexpansion
 
 set SCRIPT_DIR=%~dp0
-set EXE=%SCRIPT_DIR%dist\winws-lite.exe
+set EXE=%SCRIPT_DIR%..\dist\winws-lite.exe
+set SRC=%SCRIPT_DIR%..\cmd\winws-lite\windivert.c
 
+echo.
+echo ========================================
+echo    ne-zapret — DPI-bypass для Windows
+echo ========================================
+echo.
+
+echo Сборка winws-lite.exe...
 if not exist "%EXE%" (
-    echo winws-lite.exe не найден в %SCRIPT_DIR%dist\
-    echo Собери сначала: x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -o winws-lite.exe windivert.c -lws2_32
+    x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -o "%EXE%" "%SRC%" -lws2_32
+    if %ERRORLEVEL% neq 0 (
+        echo ОШИБКА сборки! Установи MinGW gcc.
+        pause
+        exit /b 1
+    )
+    echo Готово.
+) else (
+    echo Уже есть.
+)
+
+echo.
+echo Запуск winws-lite.exe...
+echo (требуются права администратора для WinDivert)
+echo.
+"%EXE%"
+if %ERRORLEVEL% neq 0 (
+    echo.
+    echo ОШИБКА запуска! Запусти от имени администратора.
     pause
     exit /b 1
 )
 
-echo Запуск ne-zapret...
-"%EXE%" %*
-if %ERRORLEVEL% neq 0 (
-    echo Ошибка запуска. Нужны права администратора.
-    pause
-    exit /b 1
-)
-echo ne-zapret запущен
+echo.
+echo ne-zapret запущен.
 pause
