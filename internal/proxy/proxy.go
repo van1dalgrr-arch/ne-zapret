@@ -13,6 +13,9 @@ func Handle(conn net.Conn) {
 
 	buf := make([]byte, 4096)
 
+	// Устанавливаем дедлайн на чтение перед первым Read
+	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+
 	// Читаем первые байты — может быть HTTP CONNECT или raw TLS ClientHello
 	n, err := conn.Read(buf)
 	if err != nil && err != io.EOF {
@@ -65,6 +68,8 @@ func Handle(conn net.Conn) {
 		slog.Error("dial error", "err", err)
 		return
 	}
+	target.SetReadDeadline(time.Now().Add(30 * time.Second))
+	target.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	defer target.Close()
 
 	// Отправляем ClientHello с задержкой (split для обхода DPI)
@@ -77,7 +82,21 @@ func Handle(conn net.Conn) {
 
 	slog.Info("forwarding data")
 
-	// Двунаправленная пересылка
-	go io.Copy(target, conn)
-	io.Copy(conn, target)
+	// Двунаправленная пересылка с обработкой ошибок
+	errChan := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(target, conn)
+		if err != nil {
+			slog.Error("copy target<-conn error", "err", err)
+		}
+		errChan <- err
+	}()
+	go func() {
+		_, err := io.Copy(conn, target)
+		if err != nil {
+			slog.Error("copy conn<-target error", "err", err)
+		}
+		errChan <- err
+	}()
+	<-errChan
 }

@@ -4,6 +4,7 @@
 package proxy
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"fmt"
 	"log/slog"
@@ -13,16 +14,16 @@ import (
 
 // QUICListener принимает UDP пакеты на 443 и релеит их на целевые хосты.
 type QUICListener struct {
-	conn   *net.UDPConn
+	conn     *net.UDPConn
 	sessions map[string]*QUICSession
 }
 
 // QUICSession — одна «соединение» (источник → назначение).
 type QUICSession struct {
-	srcAddr   *net.UDPAddr
-	dstAddr   string
-	dstConn   net.Conn
-	lastSeen  time.Time
+	srcAddr  *net.UDPAddr
+	dstAddr  string
+	dstConn  net.Conn
+	lastSeen time.Time
 }
 
 var padSizes = []int{64, 128, 256, 512, 1024}
@@ -38,7 +39,7 @@ func NewQUICListener(port int) (*QUICListener, error) {
 		return nil, err
 	}
 	return &QUICListener{
-		conn:    conn,
+		conn:     conn,
 		sessions: make(map[string]*QUICSession),
 	}, nil
 }
@@ -130,9 +131,12 @@ func applyPadding(data []byte) []byte {
 	padLen := padSizes[len(data)%len(padSizes)]
 	result := make([]byte, len(data)+padLen)
 	copy(result, data)
-	// Заполняем паддинг нулями (в продакшене — случайными байтами)
-	for i := len(data); i < len(result); i++ {
-		result[i] = 0
+	// Заполняем паддинг случайными байтами
+	if _, err := rand.Read(result[len(data):]); err != nil {
+		slog.Error("rand read error", "err", err)
+		for i := len(data); i < len(result); i++ {
+			result[i] = 0
+		}
 	}
 	return result
 }
