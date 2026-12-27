@@ -60,7 +60,7 @@ ne-zapret — утилита для обхода DPI-блокировок (SNI-�
 
 ## Технические ограничения
 
-- Go 1.22, только stdlib (net, os, encoding/json, flag, log/slog, io, net/http)
+- Go 1.22+, только stdlib (net, os, encoding/json, flag, log/slog, io, net/http)
 - C: gcc (Linux) / x86_64-w64-mingw32-gcc (Windows)
 - Windows-специфика: //go:build windows, golang.org/x/sys/windows — НЕ используем,
   только stdlib + syscall если очень нужно
