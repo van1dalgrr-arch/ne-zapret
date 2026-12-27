@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"log/slog"
 	"net"
 	"os"
@@ -11,64 +12,68 @@ import (
 )
 
 func main() {
-	slog.Info("tpws-lite TCP+QUIC proxy starting...")
+	quic := flag.Bool("quic", false, "включить экспериментальный UDP-релейтер на :443 (ломает HTTP/3)")
+	flag.Parse()
 
-	// TCP прокси на :8080 (для ручной настройки прокси в браузере)
+	slog.Info("tpws-lite proxy starting...")
+
+	// TCP-прокси на :8080 (для ручной настройки прокси в браузере).
 	tcpLn, err := net.Listen("tcp", ":8080")
 	if err != nil {
 		slog.Error("tcp listen failed", "err", err)
-		return
+		os.Exit(1)
 	}
 	defer tcpLn.Close()
 	slog.Info("tcp proxy listening on :8080")
 
-	// QUIC UDP на :443 (прозрачный перехват через WinDivert/NFQUEUE/pfctl)
-	ql, err := proxy.NewQUICListener(443)
-	if err != nil {
-		slog.Error("quic listen failed", "err", err)
-		return
+	// Экспериментальный UDP-релейтер на :443. По умолчанию ВЫКЛЮЧЕН:
+	// наивная резалка UDP-443 не понимает QUIC/HTTP3 и ломает трафик.
+	var quicListener *proxy.QUICListener
+	if *quic {
+		ql, err := proxy.NewQUICListener(443)
+		if err != nil {
+			slog.Error("quic listen failed", "err", err)
+			os.Exit(1)
+		}
+		quicListener = ql
+		slog.Info("quic udp proxy listening on :443 (experimental)")
+		go quicListener.Run()
 	}
-	defer ql.Close()
-	slog.Info("quic udp proxy listening on :443")
 
-	// Канал для сигналов остановки
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	// Запускаем приём TCP соединений в горутине
 	tcpDone := make(chan struct{})
 	go func() {
 		defer close(tcpDone)
 		for {
 			conn, err := tcpLn.Accept()
 			if err != nil {
-				slog.Error("accept failed", "err", err)
-				return
+				select {
+				case <-sigChan:
+					return
+				default:
+					if ne, ok := err.(net.Error); ok && ne.Temporary() {
+						continue
+					}
+					slog.Error("accept failed", "err", err)
+					return
+				}
 			}
 			go proxy.Handle(conn)
 		}
 	}()
 
-	// Запускаем QUIC в горутине
-	quicDone := make(chan struct{})
-	go func() {
-		defer close(quicDone)
-		ql.Run()
-	}()
-
 	slog.Info("tpws-lite started. Нажмите Ctrl+C для остановки.")
 
-	// Ждём сигнал остановки
 	<-sigChan
 	slog.Info("остановка сервера...")
 
-	// Закрываем listeners (это приведёт к ошибке в Accept/ReadFromUDP)
 	tcpLn.Close()
-	ql.Close()
-
-	// Ждём завершения горутин
+	if quicListener != nil {
+		quicListener.Close()
+	}
 	<-tcpDone
-	<-quicDone
 
 	slog.Info("tpws-lite остановлен.")
 }

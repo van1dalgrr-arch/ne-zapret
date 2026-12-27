@@ -16,6 +16,7 @@ import (
 type QUICListener struct {
 	conn     *net.UDPConn
 	sessions map[string]*QUICSession
+	done     chan struct{}
 }
 
 // QUICSession — одна «соединение» (источник → назначение).
@@ -41,17 +42,28 @@ func NewQUICListener(port int) (*QUICListener, error) {
 	return &QUICListener{
 		conn:     conn,
 		sessions: make(map[string]*QUICSession),
+		done:     make(chan struct{}),
 	}, nil
 }
 
-// Run запускает основной цикл приёма пакетов.
+// Run запускает основной цикл приёма пакетов. Выходит, когда соединение закрыто.
 func (ql *QUICListener) Run() {
 	buf := make([]byte, 65535)
 	for {
+		_ = ql.conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 		n, srcAddr, err := ql.conn.ReadFromUDP(buf)
 		if err != nil {
-			slog.Error("udp read error", "err", err)
-			continue
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				continue // проверяем, не закрыт ли conn
+			}
+			// реальная ошибка (например, закрытие) — выходим
+			select {
+			case <-ql.done:
+				return
+			default:
+				slog.Error("udp read error", "err", err)
+				return
+			}
 		}
 		go ql.handlePacket(srcAddr, buf[:n])
 	}
@@ -141,7 +153,13 @@ func applyPadding(data []byte) []byte {
 	return result
 }
 
-// Close закрывает listener.
+// Close закрывает listener и останавливает Run.
 func (ql *QUICListener) Close() error {
+	select {
+	case <-ql.done:
+		return nil
+	default:
+		close(ql.done)
+	}
 	return ql.conn.Close()
 }
