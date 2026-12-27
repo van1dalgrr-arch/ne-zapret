@@ -3,6 +3,7 @@ package state
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 )
 
 type State struct {
@@ -27,8 +28,13 @@ func Load(path string) (*State, error) {
 	return &s, nil
 }
 
-// Save записывает состояние в файл.
+// Save записывает состояние в файл (создавая директорию при необходимости).
 func Save(path string, s *State) error {
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
