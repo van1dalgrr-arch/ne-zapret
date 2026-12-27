@@ -4,8 +4,9 @@ LDFLAGS ?= -lnetfilter_queue
 
 TARGET = nfqws-lite
 SRCS = nfq.c tls.c
+HDRS = tls.h
 
-$(TARGET): $(SRCS)
+$(TARGET): $(SRCS) $(HDRS)
 	$(CC) $(CFLAGS) -o $(TARGET) $(SRCS) $(LDFLAGS)
 
 clean:
