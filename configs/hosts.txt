@@ -1,0 +1,21 @@
+# ne-zapret — список доменов, затрагиваемых DPI (SNI-фильтрация).
+#
+# Формат: одна запись на строку.
+#   - комментарии начинаются с '#'
+#   - пустые строки игнорируются
+#   - поддомены: запись "youtube.com" также покрывает "www.youtube.com"
+#
+# Это ДОМЕНЫ, которые нужно обходить (split/задержка), а не блокировать.
+# Практический список для типовых сервисов (уточняйте под свой провайдер):
+youtube.com
+www.youtube.com
+youtu.be
+discord.com
+discord.gg
+discordapp.com
+twitch.tv
+www.twitch.tv
+instagram.com
+www.instagram.com
+fbcdn.net
+cdninstagram.com
