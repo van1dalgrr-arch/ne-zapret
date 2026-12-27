@@ -4,8 +4,9 @@ LDFLAGS ?= -lws2_32
 
 TARGET = winws-lite.exe
 SRCS = windivert.c tls.c
+HDRS = tls.h windivert.h
 
-$(TARGET): $(SRCS)
+$(TARGET): $(SRCS) $(HDRS)
 	$(CC) $(CFLAGS) -o $(TARGET) $(SRCS) $(LDFLAGS)
 
 clean:

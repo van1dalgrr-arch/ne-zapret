@@ -18,16 +18,16 @@
 // ==================== WinDivert API (динамическая загрузка) ====================
 // Подгружаем WinDivert.dll через LoadLibrary, чтобы не зависеть от импортной библиотеки
 typedef HANDLE (*WinDivertOpen_t)(const char *filter, int layer, int priority, unsigned long flags);
-typedef BOOL   (*WinDivertRecv_t)(HANDLE h, void *pkt, unsigned int len, unsigned int *read);
-typedef BOOL   (*WinDivertSend_t)(HANDLE h, void *pkt, unsigned int len, unsigned int *send);
-typedef BOOL   (*WinDivertClose_t)(HANDLE h);
+typedef BOOL (*WinDivertRecv_t)(HANDLE h, void *pkt, unsigned int len, unsigned int *read);
+typedef BOOL (*WinDivertSend_t)(HANDLE h, void *pkt, unsigned int len, unsigned int *send);
+typedef BOOL (*WinDivertClose_t)(HANDLE h);
 
 typedef struct
 {
-    HMODULE      dll;
-    WinDivertOpen_t  Open;
-    WinDivertRecv_t  Recv;
-    WinDivertSend_t  Send;
+    HMODULE dll;
+    WinDivertOpen_t Open;
+    WinDivertRecv_t Recv;
+    WinDivertSend_t Send;
     WinDivertClose_t Close;
 } WinDivertAPI;
 
@@ -43,9 +43,9 @@ static int wd_load(void)
         return -1;
     }
 
-    g_wd.Open  = (WinDivertOpen_t )GetProcAddress(g_wd.dll, "WinDivertOpen");
-    g_wd.Recv  = (WinDivertRecv_t )GetProcAddress(g_wd.dll, "WinDivertRecv");
-    g_wd.Send  = (WinDivertSend_t )GetProcAddress(g_wd.dll, "WinDivertSend");
+    g_wd.Open = (WinDivertOpen_t)GetProcAddress(g_wd.dll, "WinDivertOpen");
+    g_wd.Recv = (WinDivertRecv_t)GetProcAddress(g_wd.dll, "WinDivertRecv");
+    g_wd.Send = (WinDivertSend_t)GetProcAddress(g_wd.dll, "WinDivertSend");
     g_wd.Close = (WinDivertClose_t)GetProcAddress(g_wd.dll, "WinDivertClose");
 
     if (!g_wd.Open || !g_wd.Recv || !g_wd.Send || !g_wd.Close)
@@ -66,7 +66,7 @@ static void wd_free(void)
 // ==================== СПИСОК ДОМЕНОВ ====================
 #define MAX_DOMAINS 10000
 static char *HOSTS[MAX_DOMAINS];
-static int   HOSTS_COUNT = 0;
+static int HOSTS_COUNT = 0;
 
 // Загружает домены из файла по указанному пути.
 // Каждая строка — один домен. Пустые строки и комментарии (#) пропускаются.
@@ -93,7 +93,7 @@ static int load_hosts(const char *path)
         // Обрезаем завершающие пробелы, табуляцию, CR, LF
         while (n > 0 &&
                (p[n - 1] == '\n' || p[n - 1] == '\r' ||
-                p[n - 1] == ' '  || p[n - 1] == '\t'))
+                p[n - 1] == ' ' || p[n - 1] == '\t'))
         {
             n--;
         }
@@ -148,89 +148,8 @@ static int is_blocked(const char *sni)
 }
 
 // ==================== TLS SNI ====================
-// Извлекает SNI из TLS ClientHello.
-// data      — указатель на начало TLS-записи ClientHello
-// len       — длина буфера в байтах
-// out       — буфер для результата (должен быть выделен вызывающим)
-// out_size  — размер буфера out
-// sni_start — смещение начала SNI в data (опционально)
-// sni_end   — смещение конца SNI в data (опционально)
-// Возвращает длину скопированного имени или -1 при ошибке.
-static int tls_find_sni(const unsigned char *data, size_t len,
-                        char *out, size_t out_size,
-                        size_t *sni_start, size_t *sni_end)
-{
-    if (len < 44)
-        return -1;
-
-    // TLS ContentType = 0x16 (handshake), HandshakeType = 0x01 (ClientHello)
-    if (data[0] != 0x16 || data[5] != 0x01)
-        return -1;
-
-    size_t off = 43; // смещение до начала расширений
-
-    // Пропускаем session_id (1 байт длина + данные)
-    if (off + 1 > len)
-        return -1;
-    off += 1 + data[off];
-
-    // Пропускаем cipher_suites (2 байта длина + данные)
-    if (off + 2 > len)
-        return -1;
-    off += 2 + ((size_t)data[off] << 8 | data[off + 1]);
-
-    // Пропускаем compression_methods (1 байт длина + данные)
-    if (off + 1 > len)
-        return -1;
-    off += 1 + data[off];
-
-    // Читаем длину расширений (2 байта)
-    if (off + 2 > len)
-        return -1;
-    size_t ext_len = ((size_t)data[off] << 8) | data[off + 1];
-    off += 2;
-
-    size_t end = off + ext_len;
-    if (end > len)
-        end = len;
-
-    // Перебираем расширения, ищем тип 0x0000 (SNI)
-    while (off + 4 <= end)
-    {
-        uint16_t ext_type = ((uint16_t)data[off] << 8) | data[off + 1];
-        uint16_t e_len    = ((uint16_t)data[off + 2] << 8) | data[off + 3];
-        off += 4;
-
-        if (off + e_len > end)
-            break;
-
-        if (ext_type == 0x0000)
-        {
-            // SNI расширение найдено
-            if (e_len < 5)
-                return -1;
-            if (data[off + 2] != 0x00) // тип имени сервера должен быть 0x00 (host_name)
-                return -1;
-
-            uint16_t name_len = ((uint16_t)data[off + 3] << 8) | data[off + 4];
-            size_t start = off + 5;
-            if (start + name_len > len)
-                return -1;
-
-            size_t copy = name_len < out_size - 1 ? name_len : out_size - 1;
-            memcpy(out, data + start, copy);
-            out[copy] = '\0';
-
-            if (sni_start)
-                *sni_start = start;
-            if (sni_end)
-                *sni_end = start + name_len;
-            return (int)copy;
-        }
-        off += e_len;
-    }
-    return -1;
-}
+// Реализация в tls.c (общая с nfqws-lite), заголовок — tls.h
+#include "tls.h"
 
 // ==================== SPLIT CLIENTHELLO ====================
 // Определяет точку разрыва ClientHello для обхода DPI.
@@ -346,11 +265,16 @@ int main(int argc, char **argv)
                 {
                     printf("  -> split at %zu\n", cut);
 
-                    // Разбиваем на два пакета для обхода DPI:
-                    // часть 1 — до точки разрыва, часть 2 — остаток.
-                    // Отправляем обе части с задержкой между ними.
-                    // TODO: реальная отправка двух пакетов через WinDivertSend
-                    //       с пересчётом контрольных сумм TCP/IP.
+                    // отправка перой части
+                    g_wd.Send(h, pkt, cut, NULL);
+
+                    // задержка между пакетами
+                    Sleep(100);
+
+                    // отправляем вторую часть
+                    g_wd.Send(h, pkt + cut, read_len - cut, NULL);
+
+                    continue;
                 }
             }
         }
