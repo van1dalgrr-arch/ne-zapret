@@ -1,5 +1,8 @@
 # ne-zapret
 
+[![CI](https://github.com/van1dalgrr-arch/ne-zapret/actions/workflows/ci.yml/badge.svg)](https://github.com/van1dalgrr-arch/ne-zapret/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Обход DPI-блокировок (SNI-фильтрация) для YouTube, Discord, Twitch, Instagram
 и других сайтов **без VPN**. Реализация на Go (TCP-прокси) + C (Linux NFQUEUE,
 Windows WinDivert) в духе zapret от bol-van, но в упрощённом виде.
@@ -98,3 +101,16 @@ go test ./...
   с правильным перехватом, либо настройка приложения.
 - QUIC/HTTP3 не обходится TCP-сплитом; экспериментальный UDP-релейтер не полноценный.
 - IP-блокировки (а не SNI) этим способом не обходят.
+
+## Контрибьютинг
+
+Пожалуйста, прочитайте [CONTRIBUTING.md](CONTRIBUTING.md) перед Issue/PR.
+Кратко: ветки от `main`, коммиты по конвенции, `go build/vet/test` + `bash -n`/
+C-syntax зелёные, нет секретов/реальных доменов. Для крупных идей — сначала Issue.
+
+## Стек
+
+- **Go** (stdlib only) — TCP-прокси, SNI-парсер, CLI, конфиг/состояние.
+- **C** (gcc / MinGW-w64) — Linux NFQUEUE и Windows WinDivert демоны.
+- **Shell** (bash/PowerShell) — лаунчеры/остановка.
+- Планируется/обсуждается: QUIC/HTTP3-обход, релей для IP-блокировок, кросс-сборка.
