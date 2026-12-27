@@ -1,10 +1,14 @@
 // nfq.c - Linux DPI-демон (NFQUEUE)
 // Читает пакеты из NFQUEUE, ищет SNI в TLS ClientHello,
 // блокирует пакеты если домен в списке hosts.txt
+// + graceful shutdown по SIGINT/SIGTERM
+// + логирование заблокированных доменов
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <unistd.h>
 #include <netinet/ip.h>
 #include <netinet/tcp.h>
 #include <libnetfilter_queue/libnetfilter_queue.h>
@@ -14,6 +18,16 @@
 #define MAX_DOMAINS 10000
 static char *HOSTS[MAX_DOMAINS];
 static int HOSTS_COUNT = 0;
+
+// Флаг остановки для graceful shutdown
+volatile sig_atomic_t running = 1;
+
+// Обработчик сигналов (SIGINT/SIGTERM) — завершает цикл
+static void signal_handler(int sig)
+{
+    (void)sig;
+    running = 0;
+}
 
 // загружает домены из файла по указанному пути
 static int load_hosts(const char *path)
@@ -108,6 +122,7 @@ static int cb(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg,
     {
         if (is_blocked(sni))
         {
+            fprintf(stderr, "BLOCKED: %s\n", sni);
             free(sni);
             // блокируем пакет
             return nfq_set_verdict(qh, 0, NF_DROP, 0, NULL);
@@ -132,6 +147,10 @@ int main(int argc, char **argv)
         fprintf(stderr, "failed to load hosts from %s\n", hosts_path);
         return 1;
     }
+
+    // регистрируем обработчики сигналов для graceful shutdown
+    signal(SIGINT, signal_handler);
+    signal(SIGTERM, signal_handler);
 
     // открываем соединение с NFQUEUE
     struct nfq_handle *h = nfq_open();
@@ -178,14 +197,16 @@ int main(int argc, char **argv)
     char buf[4096];
 
     // главный цикл: читаем пакеты из NFQUEUE и обрабатываем
-    while (1)
+    // (выход при SIGINT/SIGTERM через флаг running)
+    while (running)
     {
         ssize_t rv = recv(fd, buf, sizeof(buf), 0);
         if (rv >= 0)
             nfq_handle_packet(h, buf, rv);
     }
 
-    // освобождение ресурсов (никогда не достигается в бесконечном цикле)
+    // очистка при остановке
+    fprintf(stderr, "останавливаем nfqws-lite...\n");
     nfq_destroy_queue(qh);
     nfq_close(h);
     return 0;
